@@ -107,6 +107,9 @@ aktif, jalankan:
 streamlit run app\app.py
 ```
 
+Detail objek juga menampilkan label classifier `lc_classifier` dari API ALeRCE,
+terpisah dari hasil inferensi model lokal.
+
 ## Menjalankan notebook
 
 Notebook dijalankan dari root repository agar path `data/` dan `artifacts/`

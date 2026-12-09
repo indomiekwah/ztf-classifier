@@ -11,9 +11,10 @@ import plotly.graph_objects as go
 import streamlit as st
 from PIL import Image
 
+from alerce_classifier.clients.classification import AlerceClassificationClient
+from alerce_classifier.clients.tap import AlerceTapClient
 from alerce_classifier.inference import InferenceConfig, LightCurveInference
 from alerce_classifier.preprocessing.pipeline import prepare_detection_frame
-from alerce_classifier.clients.tap import AlerceTapClient
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +52,7 @@ MACRO_CLASS_MAP = {
     "SLSN": "Transient",
 }
 
+
 @st.cache_resource
 def load_inference() -> LightCurveInference:
     return LightCurveInference(
@@ -67,10 +69,23 @@ def load_tap_client() -> AlerceTapClient:
     return AlerceTapClient()
 
 
+@st.cache_resource
+def load_classification_client() -> AlerceClassificationClient:
+    return AlerceClassificationClient()
+
+
 @st.cache_data(ttl=900)
 def load_object_data(oid: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     client = load_tap_client()
     return client.fetch_object(oid), client.fetch_detections(oid)
+
+
+@st.cache_data(ttl=900)
+def load_alerce_label(oid: str) -> str | None:
+    label = load_classification_client().fetch_class(oid)
+    if label is None:
+        return None
+    return MACRO_CLASS_MAP.get(label, label)
 
 
 @st.cache_data
@@ -742,6 +757,12 @@ def main() -> None:
         st.error("OID tidak ditemukan atau tidak memiliki detection.")
         return
 
+    try:
+        alerce_label = load_alerce_label(oid)
+    except Exception as exc:
+        alerce_label = None
+        st.warning(f"Label klasifikasi ALeRCE tidak dapat dimuat: {exc}")
+
     valid = detections[detections["fid"].isin([1, 2])].copy()
     display_detections = prepare_detection_frame(valid)
     if display_detections.empty:
@@ -795,11 +816,16 @@ def main() -> None:
         )
         with st.container(border=True):
             st.markdown("### Detail Objek")
+            displayed_oid = html.escape(oid)
+            if alerce_label:
+                displayed_oid += f" ({html.escape(alerce_label)})"
+            else:
+                displayed_oid += " (Label ALeRCE tidak tersedia)"
             st.markdown(
                 '<div class="ztf-metadata-grid">'
                 '<div class="ztf-meta-card">'
                 '<span>Object ID (OID)</span>'
-                f'<strong>{oid}</strong>'
+                f'<strong>{displayed_oid}</strong>'
                 "</div>"
                 '<div class="ztf-meta-card">'
                 '<span>Koordinat (RA / DEC)</span>'
