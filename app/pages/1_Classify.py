@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import base64
+import html
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from PIL import Image
 
 from alerce_classifier.inference import InferenceConfig, LightCurveInference
 from alerce_classifier.preprocessing.pipeline import prepare_detection_frame
@@ -235,12 +239,35 @@ def prepare_stamp_image(image: object) -> np.ndarray:
     return np.clip(values, 0.0, 255.0).astype("uint8")
 
 
-def render_stamp(image: object, caption: str) -> None:
+def info_tip(text: str, placement: str = "center") -> str:
+    return (
+        f'<span class="stamp-info stamp-info--{placement}" tabindex="0" '
+        f'aria-label="{html.escape(text, quote=True)}">'
+        'ⓘ'
+        f'<span class="stamp-tooltip" role="tooltip">{html.escape(text)}</span>'
+        "</span>"
+    )
+
+
+def render_stamp(
+    image: object,
+    caption: str,
+    tooltip: str,
+    alignment: str = "center",
+    tooltip_placement: str = "center",
+) -> None:
     try:
-        st.image(
-            prepare_stamp_image(image),
-            caption=caption,
-            width=100,
+        image_buffer = BytesIO()
+        Image.fromarray(prepare_stamp_image(image)).save(image_buffer, format="PNG")
+        image_data = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+        st.markdown(
+            f'<figure class="stamp-figure stamp-figure--{alignment}">'
+            f'<img src="data:image/png;base64,{image_data}" '
+            f'alt="{html.escape(caption, quote=True)} stamp">'
+            f'<figcaption class="stamp-caption">{html.escape(caption)} '
+            f"{info_tip(tooltip, tooltip_placement)}"
+            "</figcaption></figure>",
+            unsafe_allow_html=True,
         )
     except (TypeError, ValueError) as exc:
         st.warning(f"{caption} tidak dapat ditampilkan: {exc}")
@@ -257,6 +284,17 @@ def show_stamps(oid: str, detections: pd.DataFrame) -> None:
     if select_key not in st.session_state:
         st.session_state[select_key] = int(options[-1])
 
+    select_tooltip = (
+        "Candid (Candidate ID) adalah ID unik untuk setiap deteksi tunggal "
+        "(alert) pada waktu observasi tertentu. Satu objek ZTF terdiri dari "
+        "rangkaian banyak Candid."
+    )
+    st.markdown(
+        '<div class="stamp-select-label">Pilih Deteksi Stamp '
+        f"{info_tip(select_tooltip)}"
+        "</div>",
+        unsafe_allow_html=True,
+    )
     selected = st.selectbox(
         "Pilih Deteksi Stamp",
         options,
@@ -265,6 +303,7 @@ def show_stamps(oid: str, detections: pd.DataFrame) -> None:
         else len(options) - 1,
         format_func=lambda candid: f"Candid {candid}",
         key=select_key,
+        label_visibility="collapsed",
     )
 
     try:
@@ -291,17 +330,40 @@ def show_stamps(oid: str, detections: pd.DataFrame) -> None:
         if reference is None:
             st.info("Reference stamp tidak tersedia.")
         else:
-            render_stamp(reference, "Reference")
+            render_stamp(
+                reference,
+                "Reference",
+                "Citra arsip historis (baseline) yang merekam kondisi langit "
+                "sebelum terjadi perubahan kecerahan, digunakan sebagai acuan "
+                "pembanding.",
+                # alignment="left",
+                tooltip_placement="left",
+            )
     with s2:
         if science is None:
             st.info("Science stamp tidak tersedia.")
         else:
-            render_stamp(science, "Science")
+            render_stamp(
+                science,
+                "Science",
+                "Citra observasi terbaru yang diambil teleskop ZTF pada waktu "
+                "deteksi (Candid) yang sedang dipilih.",
+                # alignment="center",
+                tooltip_placement="center",
+            )
     with s3:
         if difference is None:
             st.info("Difference stamp tidak tersedia.")
         else:
-            render_stamp(difference, "Difference")
+            render_stamp(
+                difference,
+                "Difference",
+                "Hasil pengurangan citra Science dikurangi Reference. Sisa "
+                "sinyal di bagian tengah menunjukkan perubahan fluks cahaya "
+                "nyata yang disintesis menjadi titik magnitudo pada kurva cahaya.",
+                # alignment="right",
+                tooltip_placement="right",
+            )
 
 
 def render_result(result: dict) -> None:
@@ -449,6 +511,124 @@ def main() -> None:
             color: #8b949e;
             font-size: 0.68rem;
             margin-top: 0.28rem;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.stamp-title),
+        div[data-testid="column"]:has(.stamp-title),
+        div[data-testid="column"]:has(.stamp-title) [data-testid="stVerticalBlockBorderWrapper"],
+        div[data-testid="column"]:has(.stamp-title) [data-testid="stVerticalBlock"] {
+            overflow: visible !important;
+        }
+        div[data-testid="column"]:has(.stamp-title) {
+            position: relative;
+            z-index: 20;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.ztf-metadata-grid):has(.stamp-title) {
+            align-items: stretch;
+        }
+        div[data-testid="stHorizontalBlock"]:has(.ztf-metadata-grid):has(.stamp-title)
+        > div[data-testid="column"] {
+            display: flex;
+            flex-direction: column;
+        }
+        div[data-testid="column"]:has(.ztf-metadata-grid) > [data-testid="stVerticalBlock"],
+        div[data-testid="column"]:has(.stamp-title) > [data-testid="stVerticalBlock"] {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+        }
+        div[data-testid="column"]:has(.ztf-metadata-grid) [data-testid="stVerticalBlockBorderWrapper"],
+        div[data-testid="column"]:has(.stamp-title) [data-testid="stVerticalBlockBorderWrapper"] {
+            display: flex;
+            flex: 1;
+            box-sizing: border-box;
+            padding: 1.25rem;
+        }
+        .stamp-figure {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 155px;
+            max-width: 100%;
+            margin: -0.35rem auto 0 auto;
+            padding: 0;
+        }
+        .stamp-figure--left {margin-left: 0; margin-right: auto;}
+        .stamp-figure--right {margin-left: 0; margin-right: auto;}
+        .stamp-figure img {
+            display: block;
+            width: 65%;
+            aspect-ratio: 1 / 1;
+            object-fit: cover;
+            border-radius: 12px;
+        }
+        .stamp-caption {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+            width: 100%;
+            text-align: center;
+            font-size: 0.875rem;
+            line-height: 1.5rem;
+            margin: 0.45rem 0 0 0;
+        }
+        .stamp-info {
+            position: relative;
+            display: inline-block;
+            color: #8b949e;
+            cursor: help;
+            line-height: 1;
+            z-index: 1;
+        }
+        .stamp-info--left .stamp-tooltip {
+            left: 0;
+            transform: none;
+        }
+        .stamp-info--right .stamp-tooltip {
+            left: auto;
+            right: 0;
+            transform: none;
+        }
+        .stamp-select-label {
+            font-size: 0.875rem;
+            line-height: 1.5rem;
+            margin-bottom: 0.25rem;
+        }
+        .stamp-tooltip {
+            visibility: hidden;
+            opacity: 0;
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: 240px;
+            box-sizing: border-box;
+            padding: 0.55rem 0.65rem;
+            background: #161B22;
+            border: 1px solid #30303D;
+            border-radius: 6px;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 1.4;
+            text-align: left;
+            white-space: normal;
+            z-index: 9999;
+            pointer-events: none;
+            transition: opacity 0.12s ease-in-out;
+        }
+        .stamp-info:hover .stamp-tooltip,
+        .stamp-info:focus .stamp-tooltip {
+            visibility: visible;
+            opacity: 1;
+        }
+        .stamp-title {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            margin: 0 0 1rem;
+            font-size: 1.75rem;
+            line-height: 1.2;
         }
         </style>
         """,
@@ -640,7 +820,18 @@ def main() -> None:
 
     with r2_right:
         with st.container(border=True):
-            st.markdown("### Visual Stamp ALeRCE")
+            stamp_tooltip = (
+                "Potongan citra teleskop (63x63 piksel) pada satu waktu "
+                "pengamatan. Visual stamp memperlihatkan perubahan cahaya "
+                "nyata di langit yang kemudian dikuantifikasi menjadi satu "
+                "titik data pengamatan fotometri pada kurva cahaya."
+            )
+            st.markdown(
+                '<h3 class="stamp-title">Visual Stamp ALeRCE '
+                f"{info_tip(stamp_tooltip)}"
+                "</h3>",
+                unsafe_allow_html=True,
+            )
             show_stamps(oid, valid)
 
 
