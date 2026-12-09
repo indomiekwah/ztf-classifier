@@ -547,29 +547,30 @@ def main() -> None:
             display: flex;
             flex-direction: column;
             align-items: center;
-            width: 155px;
+            width: 100%;
             max-width: 100%;
-            margin: -0.35rem auto 0 auto;
+            margin: -0.25rem auto 0.25rem auto;
             padding: 0;
         }
         .stamp-figure--left {margin-left: 0; margin-right: auto;}
         .stamp-figure--right {margin-left: 0; margin-right: auto;}
         .stamp-figure img {
             display: block;
-            width: 65%;
+            width: 55%;
             aspect-ratio: 1 / 1;
             object-fit: cover;
             border-radius: 12px;
+            margin: 0 auto;
         }
         .stamp-caption {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 0.3rem;
+            gap: 0.25rem;
             width: 100%;
             text-align: center;
-            font-size: 0.875rem;
-            line-height: 1.5rem;
+            font-size: 0.85rem;
+            line-height: 1.4rem;
             margin: 0.45rem 0 0 0;
         }
         .stamp-info {
